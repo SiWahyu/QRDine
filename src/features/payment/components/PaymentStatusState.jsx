@@ -15,7 +15,7 @@ const variants = {
     icon: SearchX,
     iconWrapperClassName: "bg-amber-50 text-amber-600",
     title: "Pesanan Tidak Ditemukan",
-    description: "Nomor pesanan tidak terdaftar di sistem.",
+    description: "Pesanan tidak ditemukan. Silakan buat pesanan baru.",
   },
   error: {
     icon: ServerCrash,
@@ -30,11 +30,17 @@ const variants = {
     description:
       "Pesanan ini sudah dibatalkan. Silakan kembali ke menu jika ingin membuat pesanan baru.",
   },
+  expired: {
+    icon: Ban,
+    iconWrapperClassName: "bg-red-50 text-red-600",
+    title: "Pesanan Kedaluwarsa",
+    description:
+      "Pesanan ini sudah kedaluwarsa. Silakan kembali ke menu jika ingin membuat pesanan baru.",
+  },
 };
 
 const PaymentStatusState = ({
   variant = "loading",
-  orderNumber,
   onRetry,
   onBack,
 }) => {
@@ -60,11 +66,7 @@ const PaymentStatusState = ({
 
         <h1 className="mt-6 text-lg font-semibold text-text">{title}</h1>
 
-        <p className="mt-2 text-sm text-text-muted">
-          {variant === "not-found" && orderNumber
-            ? `Nomor pesanan ${orderNumber} tidak terdaftar di sistem.`
-            : description}
-        </p>
+        <p className="mt-2 text-sm text-text-muted">{description}</p>
 
         {(onRetry || onBack) && (
           <div className="mt-8 flex w-full flex-col gap-2">

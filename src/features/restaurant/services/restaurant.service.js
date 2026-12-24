@@ -1,7 +1,7 @@
-import { api } from "../../../lib/axios";
+import { customerApi } from "../../../lib/axios";
 
 export const getRestaurant = async () => {
-  const response = await api.get("/restaurant");
+  const response = await customerApi.get("/restaurant");
 
   return response.data.data;
 };

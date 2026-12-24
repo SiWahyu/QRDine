@@ -3,6 +3,7 @@ import OrderInfo from "../components/OrderInfo";
 import FormCustomerInformation from "../components/FormCustomerInformation";
 import PaymentMethod from "../components/PaymentMethod";
 import PaymentFooter from "../components/PaymentFooter";
+import PaymentStatusState from "../components/PaymentStatusState";
 import { useRestaurant } from "../../restaurant/hooks/useRestaurant";
 import { calculateOrderTotal } from "../../../utils/calculateOrderTotal";
 import { useCartItems, useCartTotalPrice } from "../../cart/hooks/useCart";
@@ -21,15 +22,28 @@ import {
 import CreateOrderLoading from "../components/CreateOrderLoading";
 import PaymentCashierDialog from "../components/PaymentCashierDialog";
 import { useCancelOrder } from "../../order/hooks/useCancelOrder";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { pusher } from "../../../lib/pusher";
+import { getOrderByNumber } from "../../order/services/order.service";
 
 import { useCreatePayment } from "../hooks/useCreatePayment";
 import { loadMidtransSnap } from "@/lib/midtrans";
+import { getTableToken } from "@/lib/table-token";
+import { isRestaurantInactiveError } from "@/lib/api-error";
+
+const FINAL_STATUSES = ["paid", "cancelled", "expired"];
+
+const serverFieldMap = {
+  customer_name: "fullName",
+  customer_email: "email",
+  customer_phone: "phone",
+  payment_method: "paymentMethod",
+};
 
 const PaymentPage = () => {
   const navigate = useNavigate();
+  const [staleOrderNumber, setStaleOrderNumber] = useState(null);
 
   const { data: restaurant, isLoading: loadingCalculateOrder } =
     useRestaurant();
@@ -42,11 +56,21 @@ const PaymentPage = () => {
   const order = useOrder();
   const clearOrder = useClearOrder();
 
-  const { subtotal, total, service, tax } = calculateOrderTotal(
+  const calculatedTotals = calculateOrderTotal(
     totalPrice,
     restaurant?.service_charge,
     restaurant?.tax_percentage,
   );
+
+  const { subtotal, total, service, tax } =
+    order?.subtotal != null
+      ? {
+          subtotal: order.subtotal,
+          service: order.service,
+          tax: order.tax,
+          total: order.total,
+        }
+      : calculatedTotals;
 
   const { mutateAsync: createPayment } = useCreatePayment();
 
@@ -54,26 +78,6 @@ const PaymentPage = () => {
     useCreateOrder();
   const { mutateAsync: cancelOrder, isPending: isPendingCancelOrder } =
     useCancelOrder();
-
-  useEffect(() => {
-    if (!order?.order_number) return;
-
-    const channel = pusher.subscribe(`order.${order.order_number}`);
-
-    const handleOrderPaid = () => {
-      clearOrder();
-      navigate(`/payment/status?orderNumber=${order.order_number}`, {
-        replace: true,
-      });
-    };
-
-    channel.bind("order-paid", handleOrderPaid);
-
-    return () => {
-      channel.unbind("order-paid");
-      pusher.unsubscribe(`order.${order.order_number}`);
-    };
-  }, [order, clearOrder, navigate]);
 
   const methods = useForm({
     resolver: zodResolver(paymentSchema),
@@ -91,13 +95,107 @@ const PaymentPage = () => {
     defaultValue: "online",
   });
 
+  useEffect(() => {
+    const orderNumber = order?.order_number;
+
+    if (!orderNumber) return;
+
+    let timeoutId = null;
+    let stopped = false;
+    let cleaned = false;
+    const channelName = `order.${orderNumber}`;
+    const channel = pusher.subscribe(channelName);
+
+    const cleanup = () => {
+      if (cleaned) return;
+
+      cleaned = true;
+      stopped = true;
+
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+
+      channel.unbind("order-paid", handleOrderPaid);
+      pusher.unsubscribe(channelName);
+    };
+
+    const stopOrder = () => {
+      cleanup();
+      clearOrder();
+    };
+
+    const goToStatus = () => {
+      stopOrder();
+      navigate(`/payment/status?orderNumber=${orderNumber}`, {
+        replace: true,
+      });
+    };
+
+    function handleOrderPaid(payload) {
+      if (stopped) return;
+      if (payload?.order_number && payload.order_number !== orderNumber) return;
+
+      goToStatus();
+    }
+
+    channel.bind("order-paid", handleOrderPaid);
+
+    const pollOrder = async () => {
+      if (stopped) return;
+
+      try {
+        const response = await getOrderByNumber(orderNumber);
+
+        if (stopped) return;
+
+        const currentOrder = response?.data;
+        const statuses = [
+          currentOrder?.status,
+          currentOrder?.payment_status,
+        ]
+          .filter(Boolean)
+          .map((status) => status.toLowerCase());
+
+        if (statuses.some((status) => FINAL_STATUSES.includes(status))) {
+          goToStatus();
+          return;
+        }
+      } catch (error) {
+        if (stopped) return;
+
+        if (error?.status === 404) {
+          stopOrder();
+          setStaleOrderNumber(orderNumber);
+          return;
+        }
+
+        if (isRestaurantInactiveError(error)) {
+          stopOrder();
+          return;
+        }
+      }
+
+      if (!stopped) {
+        timeoutId = setTimeout(pollOrder, 15000);
+      }
+    };
+
+    timeoutId = setTimeout(pollOrder, 15000);
+
+    return cleanup;
+  }, [order?.order_number, clearOrder, navigate]);
+
   const onSubmit = async (data) => {
     try {
+      const email = data.email?.trim();
+
       const payload = {
         table_id: table.id,
         customer_name: data.fullName,
-        customer_email: data.email,
         customer_phone: data.phone,
+        ...(email ? { customer_email: email } : {}),
         payment_method: paymentMethod,
         items: items.map((item) => ({
           menu_id: item.id,
@@ -131,21 +229,53 @@ const PaymentPage = () => {
       }
 
       if (paymentMethod === "cash") {
-        setOrder(createdOrder);
+        setOrder({
+          ...createdOrder,
+          token: getTableToken(),
+        });
       }
     } catch (error) {
-      console.log(error);
+      if (error?.status === 422 && error.errors) {
+        Object.entries(error.errors).forEach(([field, messages]) => {
+          const formField = serverFieldMap[field];
+
+          if (!formField) return;
+
+          const message = Array.isArray(messages) ? messages[0] : messages;
+
+          if (message) {
+            methods.setError(formField, {
+              type: "server",
+              message,
+            });
+          }
+        });
+      }
     }
   };
 
   const handleCancelOrder = async () => {
     try {
-      await cancelOrder(order.id);
+      await cancelOrder(order.order_number);
       clearOrder();
     } catch (error) {
-      console.log(error);
+      if (error?.status === 404) {
+        clearOrder();
+        setStaleOrderNumber(order.order_number);
+      }
     }
   };
+
+  if (staleOrderNumber) {
+    return (
+      <PageLayout>
+        <PaymentStatusState
+          variant="not-found"
+          onBack={() => navigate("/menu", { replace: true })}
+        />
+      </PageLayout>
+    );
+  }
 
   return (
     <FormProvider {...methods}>

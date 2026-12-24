@@ -1,24 +1,18 @@
-import { api } from "@/lib/axios";
+import { customerApi } from "@/lib/axios";
 
 export const createOrder = async (payload) => {
-  const { data } = await api.post("/orders", payload);
+  const { data } = await customerApi.post("/orders", payload);
 
   return data;
 };
 export const getOrderByNumber = async (orderNumber) => {
-  const { data } = await api.get(`/orders/${orderNumber}`);
+  const { data } = await customerApi.get(`/orders/${orderNumber}`);
 
   return data;
 };
 
-export const cancelOrder = async (orderId) => {
-  const { data } = await api.patch(`/orders/${orderId}/cancel`);
-
-  return data;
-};
-
-export const payOrder = async (orderNumber) => {
-  const { data } = await api.patch(`/orders/${orderNumber}/pay`);
+export const cancelOrder = async (orderNumber) => {
+  const { data } = await customerApi.patch(`/orders/${orderNumber}/cancel`);
 
   return data;
 };

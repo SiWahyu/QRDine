@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { SCANNER_SOUND2 } from "../constants/scanner-sound";
 import ScannerOverlay from "./ScannerOverlay";
 import QRScan from "@/assets/images/scanner/QRScan.svg";
+import { setTableToken } from "@/lib/table-token";
 
 export default function QRScanner() {
   const navigate = useNavigate();
@@ -19,8 +20,21 @@ export default function QRScanner() {
 
     const url = new URL(value);
 
+    const pathToken = url.pathname.match(/^\/table\/([^/]+)/)?.[1];
+    const token =
+      url.searchParams.get("token") ||
+      (pathToken ? decodeURIComponent(pathToken) : null);
+
+    if (token) {
+      setTableToken(token);
+    }
+
+    const target = token
+      ? `/table/${encodeURIComponent(token)}`
+      : `${url.pathname}${url.search}`;
+
     setTimeout(() => {
-      navigate(url.pathname);
+      navigate(target);
     }, 1500);
   };
 

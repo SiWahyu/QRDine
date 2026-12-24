@@ -8,6 +8,7 @@ export const useAuthStore = create(
       user: {
         name: null,
         email: null,
+        restaurant_id: null,
       },
 
       setAuth: (token, user) => {
@@ -16,6 +17,7 @@ export const useAuthStore = create(
           user: {
             name: user.name,
             email: user.email,
+            restaurant_id: user.restaurant_id ?? null,
           },
         });
       },
@@ -26,6 +28,7 @@ export const useAuthStore = create(
           user: {
             name: null,
             email: null,
+            restaurant_id: null,
           },
         });
       },

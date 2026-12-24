@@ -1,6 +1,16 @@
 import { useOrderStore } from "../store/orderStore";
+import { getTableToken } from "@/lib/table-token";
 
-export const useOrder = () => useOrderStore((state) => state.order);
+export const useOrder = () => {
+  const order = useOrderStore((state) => state.order);
+  const token = getTableToken();
+
+  if (!order || !order.token || order.token !== token) {
+    return null;
+  }
+
+  return order;
+};
 
 export const useSetOrder = () => useOrderStore((state) => state.setOrder);
 
