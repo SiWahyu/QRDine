@@ -5,8 +5,11 @@ const useCartStore = create(
   persist(
     (set) => ({
       items: [],
+      notice: null,
 
       addItem: (menu) => {
+        if (menu.is_available === false) return;
+
         set((state) => {
           const findItem = state.items.find((item) => item.id === menu.id);
 
@@ -39,7 +42,17 @@ const useCartStore = create(
         });
       },
 
-      removeItem: () => {},
+      removeItem: (id) => {
+        set((state) => ({
+          items: state.items.filter((item) => item.id !== id),
+        }));
+      },
+
+      removeItems: (ids) => {
+        set((state) => ({
+          items: state.items.filter((item) => !ids.includes(item.id)),
+        }));
+      },
 
       increaseQuantity: (id) => {
         set((state) => ({
@@ -60,7 +73,7 @@ const useCartStore = create(
       },
 
       clearCart: () => {
-        set({ items: [] });
+        set({ items: [], notice: null });
       },
 
       saveNote: (id, note) => {
@@ -69,6 +82,14 @@ const useCartStore = create(
             item.id === id ? { ...item, note } : item,
           ),
         }));
+      },
+
+      setNotice: (notice) => {
+        set({ notice });
+      },
+
+      clearNotice: () => {
+        set({ notice: null });
       },
     }),
     {

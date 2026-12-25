@@ -3,7 +3,15 @@ import CategoryTabs from "./CategoryTabs";
 import MenuList from "./MenuList";
 
 const MenuSection = ({ menus, categories, onAddToCart }) => {
-  const [categoryActive, setCategoryActive] = useState(categories[0]?.slug);
+  const visibleCategories = categories.filter(
+    (category) =>
+      category.is_active !== false &&
+      menus.some((menu) => menu.category_id === category.id),
+  );
+
+  const [categoryActive, setCategoryActive] = useState(
+    visibleCategories[0]?.slug,
+  );
 
   const sectionRefs = useRef({});
 
@@ -30,10 +38,18 @@ const MenuSection = ({ menus, categories, onAddToCart }) => {
     return () => observer.disconnect();
   }, []);
 
+  if (visibleCategories.length === 0) {
+    return (
+      <div className="py-10 text-center text-sm text-text-muted">
+        Belum ada menu tersedia.
+      </div>
+    );
+  }
+
   return (
     <>
       <CategoryTabs
-        categories={categories}
+        categories={visibleCategories}
         sectionRefs={sectionRefs}
         categoryActive={categoryActive}
         setCategoryActive={setCategoryActive}
@@ -41,7 +57,7 @@ const MenuSection = ({ menus, categories, onAddToCart }) => {
       <div className="pb-[25vh]">
         <MenuList
           menus={menus}
-          categories={categories}
+          categories={visibleCategories}
           sectionRefs={sectionRefs}
           categoryActive={categoryActive}
           onAddToCart={onAddToCart}

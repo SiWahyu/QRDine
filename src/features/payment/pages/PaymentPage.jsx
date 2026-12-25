@@ -6,7 +6,12 @@ import PaymentFooter from "../components/PaymentFooter";
 import PaymentStatusState from "../components/PaymentStatusState";
 import { useRestaurant } from "../../restaurant/hooks/useRestaurant";
 import { calculateOrderTotal } from "../../../utils/calculateOrderTotal";
-import { useCartItems, useCartTotalPrice } from "../../cart/hooks/useCart";
+import {
+  useCartItems,
+  useCartTotalPrice,
+  useRemoveItems,
+  useSetCartNotice,
+} from "../../cart/hooks/useCart";
 
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,6 +28,7 @@ import CreateOrderLoading from "../components/CreateOrderLoading";
 import PaymentCashierDialog from "../components/PaymentCashierDialog";
 import { useCancelOrder } from "../../order/hooks/useCancelOrder";
 import { useEffect, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { useNavigate } from "react-router";
 import { pusher } from "../../../lib/pusher";
 import { getOrderByNumber } from "../../order/services/order.service";
@@ -44,6 +50,7 @@ const serverFieldMap = {
 const PaymentPage = () => {
   const navigate = useNavigate();
   const [staleOrderNumber, setStaleOrderNumber] = useState(null);
+  const [orderError, setOrderError] = useState(null);
 
   const { data: restaurant, isLoading: loadingCalculateOrder } =
     useRestaurant();
@@ -51,6 +58,8 @@ const PaymentPage = () => {
   const totalPrice = useCartTotalPrice();
   const table = useCurrentTable();
   const items = useCartItems();
+  const removeItems = useRemoveItems();
+  const setCartNotice = useSetCartNotice();
 
   const setOrder = useSetOrder();
   const order = useOrder();
@@ -188,6 +197,8 @@ const PaymentPage = () => {
   }, [order?.order_number, clearOrder, navigate]);
 
   const onSubmit = async (data) => {
+    setOrderError(null);
+
     try {
       const email = data.email?.trim();
 
@@ -235,7 +246,9 @@ const PaymentPage = () => {
         });
       }
     } catch (error) {
-      if (error?.status === 422 && error.errors) {
+      if (error?.status !== 422) return;
+
+      if (error.errors) {
         Object.entries(error.errors).forEach(([field, messages]) => {
           const formField = serverFieldMap[field];
 
@@ -251,6 +264,41 @@ const PaymentPage = () => {
           }
         });
       }
+
+      const validationMessages = Object.values(error.errors ?? {})
+        .flatMap((messages) =>
+          Array.isArray(messages) ? messages : [messages],
+        )
+        .filter(Boolean);
+      const messages = validationMessages.length
+        ? [...new Set(validationMessages)]
+        : [error.message].filter(Boolean);
+      const matchMessages = [
+        ...new Set([...messages, ...(error.message ? [error.message] : [])]),
+      ];
+
+      const unavailableItems = items.filter((item) =>
+        matchMessages.some((message) =>
+          message.toLowerCase().includes(item.name.toLowerCase()),
+        ),
+      );
+
+      if (unavailableItems.length === 0) return;
+
+      const unavailableNames = unavailableItems.map((item) =>
+        item.name.toLowerCase(),
+      );
+      const itemMessages = messages.filter((message) =>
+        unavailableNames.some((name) =>
+          message.toLowerCase().includes(name),
+        ),
+      );
+      const notice = [...new Set(itemMessages.length ? itemMessages : messages)]
+        .join(" ");
+
+      removeItems(unavailableItems.map((item) => item.id));
+      setOrderError(notice);
+      setCartNotice(notice);
     }
   };
 
@@ -284,6 +332,15 @@ const PaymentPage = () => {
 
         <PageLayout.Header title="Payment" />
         <PageLayout.Container>
+          {orderError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 p-3 mt-2 text-sm text-red-700 border border-red-200 rounded-lg bg-red-50"
+            >
+              <TriangleAlert className="size-4 mt-0.5 shrink-0" />
+              <p>{orderError}</p>
+            </div>
+          )}
           <OrderInfo />
           <FormCustomerInformation />
           <PaymentMethod />

@@ -16,6 +16,8 @@ export const useAddItem = () => useCartStore((state) => state.addItem);
 
 export const useRemoveItem = () => useCartStore((state) => state.removeItem);
 
+export const useRemoveItems = () => useCartStore((state) => state.removeItems);
+
 export const useIncreaseQuantity = () =>
   useCartStore((state) => state.increaseQuantity);
 
@@ -25,3 +27,10 @@ export const useDecreaseQuantity = () =>
 export const useClearCart = () => useCartStore((state) => state.clearCart);
 
 export const useSaveNote = () => useCartStore((state) => state.saveNote);
+
+export const useCartNotice = () => useCartStore((state) => state.notice);
+
+export const useSetCartNotice = () => useCartStore((state) => state.setNotice);
+
+export const useClearCartNotice = () =>
+  useCartStore((state) => state.clearNotice);
