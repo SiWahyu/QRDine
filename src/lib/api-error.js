@@ -12,7 +12,12 @@ export class ApiError extends Error {
 export const isRestaurantInactiveError = (error) => {
   if (error?.status !== 403) return false;
 
-  if (error?.code === "restaurant_inactive") return true;
+  if (
+    error?.code === "restaurant_inactive" ||
+    error?.code === "subscription_expired"
+  ) {
+    return true;
+  }
 
   return (
     !error?.code &&
